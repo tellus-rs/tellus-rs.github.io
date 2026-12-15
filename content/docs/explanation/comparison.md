@@ -1,13 +1,13 @@
 +++
 title       = "Rust actor frameworks compared"
-description = "How tellus differs from actix, kameo and ractor: message handlers, mailboxes, supervision, death watch, clustering and persistence."
+description = "How tellus differs from actix, kameo and ractor: message handlers, request-response, mailboxes, supervision, death watch, timers, stashing, clustering and persistence."
 weight      = 9
 +++
 
 Rust has several actor frameworks. This page compares tellus with three widely used ones:
 [actix](https://crates.io/crates/actix), [kameo](https://crates.io/crates/kameo) and
-[ractor](https://crates.io/crates/ractor). It describes tellus 0.6.0, and actix 0.13.5, kameo
-0.22.2 and ractor 0.16.5 as of October 2026. The facts about the other three come from their own
+[ractor](https://crates.io/crates/ractor). It describes tellus 0.6.0, and actix 0.13.6, kameo
+0.22.2 and ractor 0.16.6 as of December 2026. The facts about the other three come from their own
 documentation and source code.
 
 The maintainers of tellus wrote this page, so read it with that in mind. If something about
@@ -24,9 +24,12 @@ another framework is wrong or out of date, please
 | Message handler | synchronous | synchronous, can return a future | `async` | `async` |
 | State | passed in by value, returned | `&mut self` | `&mut self` | `&mut State` |
 | Message types per actor | one | one `Handler<M>` per type | one `Message<T>` per type | one |
+| Request-response | `reply_to` as a message, `ask` with a timeout | `send`, optional timeout | `ask`, optional timeout | `call`, optional timeout |
 | Mailbox, unbounded / bounded | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ | ✓ / ✗ |
 | Supervision | restart with limit and backoff, or stop | restart hook on the same actor | one-for-one, one-for-all, rest-for-one, with limit | supervisor is notified, restarts are your code |
 | Death watch | `watch`, ordered behind messages | none | links | links and monitors |
+| Timers | one-shot, by key | one-shot and repeating | one-shot, repeating in `kameo_actors` | one-shot and repeating |
+| Stashing | `stash` and `unstash_all` | none | none | none |
 | Clustering | built in, QUIC | none official | built in, libp2p | `ractor_cluster` crate, TCP |
 | Persistence | event sourcing | none | none | none |
 | Unit testing handlers | `TestContext` | none | none | none |
@@ -67,13 +70,33 @@ In actix and kameo, an actor implements a handler trait once per message type: `
 `Message<T>`. Each implementation has its own reply type. The address is typed by the actor,
 `Addr<A>` or `ActorRef<A>`, and a `Recipient<M>` refers to any actor which handles `M`.
 
+## Request-response
+
+All four frameworks type the reply. actix types it per message type, kameo per handler, and ractor
+by an `RpcReplyPort<T>` in the message. The caller awaits it from actix's `send`, kameo's `ask` or
+ractor's `call`, each with an optional timeout. Inside an actor, kameo and ractor await it in the
+async handler, and actix in a future which the handler returns or spawns. ractor's
+`call_and_forward` instead forwards the reply to an actor as a message, from a task of its own.
+kameo and `ractor_cluster` also send requests across nodes.
+
+In tellus, as in ractor, a request carries a typed destination for the reply, a `ReplyTo<R>`.
+Between actors, `context.reply_to` creates it, and the reply arrives as an
+[ordinary message](@/docs/explanation/synchronous-handlers.md#waiting-is-a-message). Until then
+the actor handles other messages, and its state says what it waits for. With the `cluster` feature
+a `ReplyTo` is serializable, so `reply_to` and `ask` work across nodes through the same API. `ask`
+is for code outside actors. It always takes a timeout and resolves with the reply or an error.
+`reply_to` has [no such error](@/docs/explanation/message-delivery.md#request-and-response): an
+actor learns of a terminated responder by watching it, and of any other missing reply only by a
+timer per request.
+
 ## Mailboxes
 
 kameo bounds a mailbox to 64 messages by default, to apply backpressure: a sender which awaits its
 send waits for space. actix bounds a mailbox to 16 messages by default, and a capacity of 0 makes
-it unbounded. Its `send` returns a future which waits for space, while `do_send` ignores the limit.
-ractor's mailboxes are always unbounded. Only its factories, which distribute work across a pool of
-workers, can bound their queue and discard messages beyond it.
+it unbounded. Its `send` and `do_send` queue a message even when the mailbox is full, and only
+`try_send` can fail for lack of space. ractor's mailboxes are always unbounded. Only its
+factories, which distribute work across a pool of workers, can bound their queue and discard
+messages beyond it.
 
 A tellus mailbox is unbounded by default. A bounded one never makes the sender wait: `tell` drops a
 message which does not fit and logs it as a dead letter. Replies the actor asked for, the outputs
@@ -102,8 +125,9 @@ restarts within 5 seconds, stops a child that keeps failing.
 In tellus, every actor except the root has a parent, and its supervision strategy decides what
 happens when it fails. `Stop`, the default, terminates it. `Restart` stops its children, waits a
 backoff delay and runs `init` again for a fresh state. The delay doubles with every consecutive
-restart, and an actor which fails again after `max_restarts` restarts stops for good. tellus
-supervises each actor on its own; it has no strategy which restarts siblings together.
+restart, and an actor which fails again after `max_restarts` restarts stops for good. The count
+resets once the actor has run for `reset_after` without failing. tellus supervises each actor on
+its own; it has no strategy which restarts siblings together.
 [Supervision and lifecycle](@/docs/explanation/supervision-and-lifecycle.md) has the details.
 
 ## Death watch
@@ -116,10 +140,51 @@ tellus adds an ordering guarantee to it. A watcher receives `Terminated` only af
 the terminated actor delivered to it, so the signal proves that no more messages from that actor
 will come. The query actor of the
 [getting started tutorial](@/docs/tutorials/getting-started/query.md) relies on this to collect
-answers from many devices without a timeout. Neither kameo nor ractor documents an order between
-the notification and the actor's earlier messages.
+answers from many devices without a timeout. kameo documents no order between the notification and
+the actor's earlier messages. ractor documents that supervision events take priority over messages,
+so the notification can be handled before the actor's earlier messages.
 [The death watch ordering guarantee](@/docs/explanation/death-watch-ordering.md) explains how tellus
 keeps it.
+
+## Timers
+
+actix schedules timers on the actor's context. `notify_later` sends the actor a message after a
+delay, `run_later` runs a closure once after a delay, and `run_interval` runs one repeatedly. Each
+returns a handle to cancel it with `cancel_future`, and stopping the actor cancels them all. kameo
+sends a message after a delay with `send_after` on a `tell` request. Repeating sends come from the
+`Scheduler` actor of the separate crate `kameo_actors`. ractor's `time` module sends a message to
+any actor once after a delay or repeatedly at an interval. In kameo and ractor, each timer runs as a
+task of its own, and aborting the task's handle cancels it.
+
+In tellus, an actor opts into timers with `type Timers = Timed`. Its context then has
+`start_timer(key, message, delay)`, which delivers the message to the actor itself once the delay
+has elapsed, and `cancel_timer(key)`. Starting a timer under a key in use replaces it, and a
+canceled or replaced timer is never received, even when it was due already. A due timer's message is
+handled behind everything queued for the actor when the timer became due. Unlike a `tell`, it does
+not count against a bounded mailbox's capacity, so a full mailbox cannot drop it. tellus has no
+repeating timer, and a timer messages only the actor which started it. The
+[stale readings](@/docs/tutorials/getting-started/stale-readings.md) step of the getting started
+tutorial uses a timer.
+
+## Stashing
+
+An actor which waits for something, for example the output of a piped future, sometimes must not
+handle other messages before it arrives. A kameo or ractor handler can await it, and actix can pause
+the mailbox with `ctx.wait` until a future resolves. Either way, the actor handles no other message
+in the meantime. Deferring only some messages is left to the actor's own code. kameo's documentation
+of `on_message` says that an actor can override it to buffer messages for later processing. ractor's
+`philosophers` example keeps such messages in a queue in the actor's state. None of the three has a
+stash built in.
+
+In tellus, an actor opts into a stash with `type Stash = Stashed`. Its context then has `stash`,
+which defers a message, and `unstash_all`, which hands everything stashed back to the run loop.
+`stash` takes the `Incoming` as `receive` got it, so a terminated signal can be stashed, too, and
+keeps its place behind the stopped actor's messages. The run loop receives the unstashed items in
+the order they were stashed, ahead of the mailbox. The stash has the mailbox's capacity, and a full
+stash hands the message back as the error of `stash`.
+[Defer messages while an actor waits](@/docs/how-to/defer-messages.md) shows how, and
+[Message delivery](@/docs/explanation/message-delivery.md#stashing) explains the order and the
+capacity.
 
 ## Clustering
 
@@ -137,8 +202,8 @@ that the quick `bootstrap()`, which finds peers via mDNS, "may not be suitable f
 deployments".
 
 ractor's clustering is the separate crate `ractor_cluster`: TCP with optional TLS, and process
-groups synchronized across nodes. Its README says that it "shouldn't be considered production
-ready, but it is relatively stable".
+groups synchronized across nodes. ractor's README says that `ractor_cluster` "shouldn't be
+considered production ready, but it is relatively stable".
 
 actix has no official clustering. A few third-party crates exist.
 
@@ -180,7 +245,9 @@ Choose kameo when you want async handlers, actors which handle many message type
 strategies in the style of Erlang/OTP. Choose ractor when you want Erlang's gen_server model in a
 framework with production use, and you are fine writing restart logic yourself. actix fits a
 project which already uses it; for a new one, keep in mind that its releases have become rare and
-that it has neither a supervision tree nor a death watch.
+that it has neither a supervision tree nor a death watch. actix's own
+[Actor Book](https://actix.rs/docs/actix/) calls the crate "soft deprecated" and recommends ractor
+for new projects.
 
 Choose tellus when you want actors as typed state machines, restarts with backoff, a death watch
 you can rely on, event sourcing and a cluster, all from one crate. tellus also lets you unit test
