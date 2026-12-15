@@ -74,10 +74,10 @@ step needs no faster configuration than the defaults.
 This time the terminated signal is normally real. The device manager's node sends it over the wire
 as part of the device manager's termination. So it arrives behind every message the device manager
 sent the watcher, exactly as within one process. In two cases the watcher gets a synthesized
-signal instead, as in the previous step. One is a device manager which is already gone when the
-watch arrives. The other is a first node which cannot finish reading what the second node sent
-before its leave timeout. The API does not tell the two apart, and tellus offers no way to wait
-until a remote watch is in place.
+signal instead, as in the previous step. One is a watch which reaches the second node only after
+that node has announced its departure. A leaving node sends no answer. The other is a first node
+which cannot finish reading what the second node sent before its leave timeout. The API does not
+tell the two apart, and tellus offers no way to wait until a remote watch is in place.
 
 ## What you learned
 

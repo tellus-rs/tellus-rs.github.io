@@ -12,7 +12,8 @@ the last three steps also use thiserror and tracing-subscriber.
 
 ## Set up a project
 
-Create a new binary crate and add tellus together with Tokio and anyhow:
+tellus needs Rust 1.100 or later. If your toolchain is older, update it with `rustup update` first.
+Then create a new binary crate and add tellus together with Tokio and anyhow:
 
 ```sh
 cargo new hello-tellus

@@ -36,6 +36,10 @@ context's `reply_to` creates the `ReplyTo` for the message. After the call, `tak
 everything that arrived at the asker, in order. Messages an actor sends to itself through
 `context.self_ref()` arrive at its own `TestContext` the same way.
 
+For an actor with `type Timers = Timed`, create the actor's `TestContext` with `TestContext::timed`
+instead of `TestContext::new`. Its timers never fire by themselves. `fire_timer` fires one, and
+`take_incoming` then returns its message.
+
 ## Test children and death watch
 
 {{<example path="tellus/tests/how_to_unit_test.rs" anchor="children"/>}}

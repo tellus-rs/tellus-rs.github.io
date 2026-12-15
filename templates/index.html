@@ -188,11 +188,11 @@
 
       <div class="features">
         <div><h3>QUIC with mutual TLS</h3><p>Transport over quinn, with every node authenticated by the cluster's own certificate authority, and messages in order per sender and recipient across the wire.</p></div>
-        <div><h3>Address-bound certificates</h3><p>A node is admitted only at an address its certificate covers, so an authenticated node cannot claim another member's address.</p></div>
+        <div><h3>Address-bound certificates</h3><p>A node is admitted only at an address its certificate covers, so an authenticated node cannot claim another member's address. Without a <code>tellus://</code> URI, a certificate covers every port of its IP addresses. That is enough as long as every IP hosts at most one node.</p></div>
         <div><h3>Seed discovery</h3><p>Fixed seeds, DNS SRV or A/AAAA records, or Kubernetes pods by label selector.</p></div>
         <div><h3>Gossiped membership</h3><p>The member list is a state-based CRDT, so duplicated, reordered or crossed gossip cannot corrupt it.</p></div>
         <div><h3>Failure detection and downing</h3><p>Phi accrual detection and a pluggable downing provider; <code>KeepMajority</code> by default.</p></div>
-        <div><h3>Graceful leave</h3><p>A node that stops announces its departure and drains its queues, so the others list it as left without detecting a failure.</p></div>
+        <div><h3>Graceful leave</h3><p>A node that calls <code>leave</code> announces its departure and drains its queues, so the others list it as left without detecting a failure.</p></div>
         <div><h3>Cluster identity</h3><p>Every cluster has an ID, and every connection names it. A node of another cluster is refused. Two clusters never merge, and a split into two is reported.</p></div>
         <div><h3>Receptionist and pub-sub</h3><p>Register actors under a key, look them up across the cluster, and publish to every subscriber of a topic.</p></div>
         <div><h3>Observable cluster state</h3><p>A versioned value on every change; <code>tellus-cluster-inspect</code> serves it to you as server-sent events.</p></div>

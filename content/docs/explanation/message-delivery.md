@@ -99,6 +99,7 @@ mailbox, the network adds its own reasons to drop it:
 
 - The node is unreachable or gone.
 - The queue of outgoing messages for that node is full.
+- The message cannot be encoded for that node.
 - The encoded message is larger than the maximum frame size.
 - The receiving node cannot decode it.
 
