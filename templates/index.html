@@ -183,7 +183,7 @@
       <div class="terminal">
         <div class="term-bar"><i></i><i></i><i></i><span>tellus-cluster-demo-tui · 5 nodes · chaos on</span></div>
         <div class="term-player" id="cluster-demo" data-cast="{{ get_url(path='casts/cluster-demo.cast') }}"></div>
-        <p class="term-caption">Five nodes under continuous crashes, departures and partitions, with a verifier checking convergence, cross-node messaging and the receptionist in every quiet window. <a href="{{ config.extra.repo }}/tree/main/tellus-cluster-demo">Run it yourself</a>.</p>
+        <p class="term-caption">Five nodes under continuous crashes, departures, partitions and rolling upgrades, with a verifier checking convergence, cross-node messaging and the receptionist in every quiet window. <a href="{{ config.extra.repo }}/tree/main/tellus-cluster-demo">Run it yourself</a>.</p>
       </div>
 
       <div class="features">
@@ -270,10 +270,10 @@
       AsciinemaPlayer.create(element.dataset.cast, element, {
         autoPlay: !reducedMotion,
         loop: true,
-        speed: 6,
+        speed: 8,
         preload: true,
         fit: 'width',
-        poster: 'npt:0:20',
+        poster: 'npt:0:5',
       });
     })();
   </script>
