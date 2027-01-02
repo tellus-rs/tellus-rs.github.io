@@ -186,6 +186,15 @@
         <p class="term-caption">Five nodes under continuous crashes, departures and partitions, with a verifier checking convergence, cross-node messaging and the receptionist in every quiet window. <a href="{{ config.extra.repo }}/tree/main/tellus-cluster-demo">Run it yourself</a>.</p>
       </div>
 
+      <div class="terminal">
+        <div class="term-bar"><i></i><i></i><i></i><span>Grafana · traces and metrics · chaos on</span></div>
+        <video class="term-video" id="observability-video" controls muted loop playsinline preload="metadata" poster="{{ get_url(path='videos/observability.jpg') }}">
+          <source src="{{ get_url(path='videos/observability.webm') }}" type="video/webm">
+          <source src="{{ get_url(path='videos/observability.mp4') }}" type="video/mp4">
+        </video>
+        <p class="term-caption">A probe of the verifier is traced from the probed node into the four other nodes, and the trace is drilled down to a worker on one of them. The dashboard then follows a partition of two nodes from the other three until all five are Up again. <a href="{{ config.extra.repo }}/blob/main/docs/observability.md">Observability in tellus</a>.</p>
+      </div>
+
       <div class="features">
         <div><h3>QUIC with mutual TLS</h3><p>Transport over quinn, with every node authenticated by the cluster's own certificate authority, and messages in order per sender and recipient across the wire.</p></div>
         <div><h3>Address-bound certificates</h3><p>A node is admitted only at an address its certificate covers, so an authenticated node cannot claim another member's address. Without a <code>tellus://</code> URI, a certificate covers every port of its IP addresses. That is enough as long as every IP hosts at most one node.</p></div>
@@ -275,6 +284,13 @@
         fit: 'width',
         poster: 'npt:0:20',
       });
+    })();
+  </script>
+  <script>
+    (() => {
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        document.getElementById('observability-video').play().catch(() => {});
+      }
     })();
   </script>
 {% endblock content %}
